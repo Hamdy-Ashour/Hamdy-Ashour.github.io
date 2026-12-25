@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Pin placer</title>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=c99e76bd">
+<style>
+.pp{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:20px}
+.pv{position:relative;border:2px solid var(--navy);background:#fff;touch-action:none;cursor:crosshair}
+.pv canvas{position:absolute;inset:0;width:100%;height:100%}
+.pv .pin{cursor:grab}
+table{border-collapse:collapse;width:100%;margin-bottom:14px}
+th,td{border-bottom:1px solid var(--rule);padding:8px 6px;text-align:left}
+th{color:var(--soft);font-weight:600;font-size:14px}
+td{font-variant-numeric:tabular-nums}
+td b{color:var(--or)}
+.how{color:var(--soft);max-width:70ch}
+@media(max-width:860px){.pp{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<div class="st"><h2>Pin placer</h2><small>For the "Every detail, explained" drawing</small></div>
+<p class="how">Click the drawing to add a point, or drag a point to move it. Then, in the admin panel, open <b>Every detail, explained</b> and type each point's x and y from the table below. Press Save there; the site updates by itself.</p>
+<div class="pp"><div class="pv" id="pv"></div>
+<div><table><thead><tr><th>#</th><th>Title</th><th>x</th><th>y</th></tr></thead><tbody id="tb"></tbody></table>
+<div class="tctl"><button class="tb" id="undo">Remove last</button><button class="tb" id="clear">Clear all</button></div></div></div>
+</div></section>
+<script src="view.js?v=c99e76bd"></script>
+<script>
+(async () => {
+  const pv = document.getElementById('pv'), tb = document.getElementById('tb');
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let C;
+  try { C = await (await fetch('content.json', { cache: 'no-cache' })).json(); } catch { pv.textContent = 'The content could not load.'; return; }
+  PV.set(C.images);
+  const ref = (C.tour && C.tour.image) || '', id = ref.startsWith('img:') ? ref.slice(4) : '', m = PV.meta(id);
+  if (!m) { pv.textContent = 'No tour drawing is set yet.'; return; }
+  pv.style.aspectRatio = m.w + ' / ' + m.h;
+  pv.innerHTML = `<canvas data-img="${id}" role="img" aria-label="Tour drawing"></canvas>`;
+  PV.watch(pv);
+  let pts = ((C.tour && C.tour.points) || []).map(p => ({ x: +p.x || 0, y: +p.y || 0, title: p.title || '' }));
+  const r1 = v => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+  const at = e => { const r = pv.getBoundingClientRect(); return { x: r1((e.clientX - r.left) / r.width * 100), y: r1((e.clientY - r.top) / r.height * 100) }; };
+  const draw = () => {
+    pv.querySelectorAll('.pin').forEach(b => b.remove());
+    pts.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.className = 'pin'; b.textContent = i + 1; b.dataset.i = i;
+      b.style.left = p.x + '%'; b.style.top = p.y + '%';
+      pv.appendChild(b);
+    });
+    tb.innerHTML = pts.map((p, i) => `<tr><td><b>${i + 1}</b></td><td>${esc(p.title)}</td><td>${p.x}</td><td>${p.y}</td></tr>`).join('');
+  };
+  let drag = -1;
+  pv.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.pin');
+    if (!b) return;
+    drag = +b.dataset.i;
+    pv.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  pv.addEventListener('pointermove', e => {
+    if (drag < 0) return;
+    Object.assign(pts[drag], at(e));
+    const b = pv.querySelector(`.pin[data-i="${drag}"]`);
+    b.style.left = pts[drag].x + '%'; b.style.top = pts[drag].y + '%';
+  });
+  pv.addEventListener('pointerup', e => {
+    if (drag >= 0) { drag = -1; draw(); return; }
+    pts.push({ ...at(e), title: 'New point' });
+    draw();
+  });
+  document.getElementById('undo').onclick = () => { pts.pop(); draw(); };
+  document.getElementById('clear').onclick = () => { pts = []; draw(); };
+  draw();
+})();
+</script>
+</body>
+</html>
